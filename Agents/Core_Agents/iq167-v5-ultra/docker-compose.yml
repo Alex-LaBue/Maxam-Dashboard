@@ -1,0 +1,811 @@
+# IQ-167 V5.0 ULTRA Platform
+# Docker Compose Configuration
+# © 2024-2025 Maxam Capital Management LLC
+
+version: '3.9'
+
+# =============================================================================
+# NETWORKS
+# =============================================================================
+
+networks:
+  iq167-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+# =============================================================================
+# VOLUMES
+# =============================================================================
+
+volumes:
+  postgres_data:
+  timescale_data:
+  redis_data:
+  mongodb_data:
+  clickhouse_data:
+  kafka_data:
+  zookeeper_data:
+  minio_data:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+
+# =============================================================================
+# SERVICES
+# =============================================================================
+
+services:
+
+  # ===========================================================================
+  # INFRASTRUCTURE SERVICES
+  # ===========================================================================
+
+  # PostgreSQL - Primary Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: iq167-postgres
+    hostname: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-iq167}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iq167_secure_password}
+      POSTGRES_DB: ${POSTGRES_DB:-iq167}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./data/migrations/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports:
+      - "5432:5432"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-iq167} -d ${POSTGRES_DB:-iq167}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '2'
+
+  # TimescaleDB - Time Series Database
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: iq167-timescaledb
+    hostname: timescaledb
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${TIMESCALE_USER:-iq167}
+      POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD:-iq167_timescale_password}
+      POSTGRES_DB: ${TIMESCALE_DB:-iq167_timeseries}
+    volumes:
+      - timescale_data:/var/lib/postgresql/data
+      - ./data/migrations/timescale-init.sql:/docker-entrypoint-initdb.d/01-timescale.sql:ro
+    ports:
+      - "5433:5432"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TIMESCALE_USER:-iq167}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: '4'
+
+  # Redis - Cache & Pub/Sub
+  redis:
+    image: redis:7.2-alpine
+    container_name: iq167-redis
+    hostname: redis
+    restart: unless-stopped
+    command: >
+      redis-server 
+      --appendonly yes 
+      --maxmemory 1gb 
+      --maxmemory-policy allkeys-lru
+      --requirepass ${REDIS_PASSWORD:-iq167_redis_password}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-iq167_redis_password}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1'
+
+  # MongoDB - Document Store
+  mongodb:
+    image: mongo:7.0
+    container_name: iq167-mongodb
+    hostname: mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-iq167}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-iq167_mongo_password}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-iq167}
+    volumes:
+      - mongodb_data:/data/db
+      - ./data/migrations/mongo-init.js:/docker-entrypoint-initdb.d/init.js:ro
+    ports:
+      - "27017:27017"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '2'
+
+  # ClickHouse - Analytics Database
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.1
+    container_name: iq167-clickhouse
+    hostname: clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-iq167}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-iq167_clickhouse_password}
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-iq167_analytics}
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./data/migrations/clickhouse-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "8123:8123"  # HTTP
+      - "9000:9000"  # Native
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: '4'
+
+  # Zookeeper - Kafka Coordination
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: iq167-zookeeper
+    hostname: zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_INIT_LIMIT: 5
+      ZOOKEEPER_SYNC_LIMIT: 2
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+    ports:
+      - "2181:2181"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc localhost 2181 | grep imok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+
+  # Kafka - Event Streaming
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: iq167-kafka
+    hostname: kafka
+    restart: unless-stopped
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 12
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_RETENTION_BYTES: 10737418240
+      KAFKA_MESSAGE_MAX_BYTES: 10485760
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '2'
+
+  # MinIO - Object Storage (S3 Compatible)
+  minio:
+    image: minio/minio:latest
+    container_name: iq167-minio
+    hostname: minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:-iq167}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:-iq167_minio_password}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9100:9000"  # API
+      - "9001:9001"  # Console
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1'
+
+  # ===========================================================================
+  # API GATEWAY
+  # ===========================================================================
+
+  kong:
+    image: kong:3.5
+    container_name: iq167-kong
+    hostname: kong
+    restart: unless-stopped
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_LISTEN: 0.0.0.0:8000, 0.0.0.0:8443 ssl
+    volumes:
+      - ./infrastructure/docker/kong/kong.yml:/kong/kong.yml:ro
+    ports:
+      - "8000:8000"   # Proxy
+      - "8443:8443"   # Proxy SSL
+      - "8001:8001"   # Admin API
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      - postgres
+
+  # ===========================================================================
+  # BACKEND SERVICES
+  # ===========================================================================
+
+  # Auth Service (Go)
+  auth-service:
+    build:
+      context: ./backend/services/auth-service
+      dockerfile: Dockerfile
+    container_name: iq167-auth-service
+    hostname: auth-service
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SERVICE_NAME: auth-service
+      SERVICE_PORT: 8001
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-iq167}
+      POSTGRES_USER: ${POSTGRES_USER:-iq167}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iq167_secure_password}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-iq167_redis_password}
+      JWT_SECRET: ${JWT_SECRET:-your-super-secret-jwt-key-change-in-production}
+      JWT_EXPIRY: ${JWT_EXPIRY:-15m}
+      REFRESH_TOKEN_EXPIRY: ${REFRESH_TOKEN_EXPIRY:-7d}
+    ports:
+      - "8101:8001"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # User Service (Python)
+  user-service:
+    build:
+      context: ./backend/services/user-service
+      dockerfile: Dockerfile
+    container_name: iq167-user-service
+    hostname: user-service
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SERVICE_NAME: user-service
+      SERVICE_PORT: 8002
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iq167}:${POSTGRES_PASSWORD:-iq167_secure_password}@postgres:5432/${POSTGRES_DB:-iq167}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-iq167_redis_password}@redis:6379/0
+    ports:
+      - "8102:8002"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Portfolio Service (Python)
+  portfolio-service:
+    build:
+      context: ./backend/services/portfolio-service
+      dockerfile: Dockerfile
+    container_name: iq167-portfolio-service
+    hostname: portfolio-service
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SERVICE_NAME: portfolio-service
+      SERVICE_PORT: 8003
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iq167}:${POSTGRES_PASSWORD:-iq167_secure_password}@postgres:5432/${POSTGRES_DB:-iq167}
+      TIMESCALE_URL: postgresql://${TIMESCALE_USER:-iq167}:${TIMESCALE_PASSWORD:-iq167_timescale_password}@timescaledb:5432/${TIMESCALE_DB:-iq167_timeseries}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-iq167_redis_password}@redis:6379/1
+      KAFKA_BROKERS: kafka:9092
+    ports:
+      - "8103:8003"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  # Trading Service (Rust)
+  trading-service:
+    build:
+      context: ./backend/services/trading-service
+      dockerfile: Dockerfile
+    container_name: iq167-trading-service
+    hostname: trading-service
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SERVICE_NAME: trading-service
+      SERVICE_PORT: 8004
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-iq167}
+      POSTGRES_USER: ${POSTGRES_USER:-iq167}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iq167_secure_password}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-iq167_redis_password}
+      KAFKA_BROKERS: kafka:9092
+      RUST_LOG: info
+    ports:
+      - "8104:8004"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  # Market Data Service (Rust)
+  market-data-service:
+    build:
+      context: ./backend/services/market-data-service
+      dockerfile: Dockerfile
+    container_name: iq167-market-data-service
+    hostname: market-data-service
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SERVICE_NAME: market-data-service
+      SERVICE_PORT: 8005
+      TIMESCALE_HOST: timescaledb
+      TIMESCALE_PORT: 5432
+      TIMESCALE_DB: ${TIMESCALE_DB:-iq167_timeseries}
+      TIMESCALE_USER: ${TIMESCALE_USER:-iq167}
+      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD:-iq167_timescale_password}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-iq167_redis_password}
+      KAFKA_BROKERS: kafka:9092
+      RUST_LOG: info
+    ports:
+      - "8105:8005"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8005/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  # Risk Service (Python)
+  risk-service:
+    build:
+      context: ./backend/services/risk-service
+      dockerfile: Dockerfile
+    container_name: iq167-risk-service
+    hostname: risk-service
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SERVICE_NAME: risk-service
+      SERVICE_PORT: 8006
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iq167}:${POSTGRES_PASSWORD:-iq167_secure_password}@postgres:5432/${POSTGRES_DB:-iq167}
+      TIMESCALE_URL: postgresql://${TIMESCALE_USER:-iq167}:${TIMESCALE_PASSWORD:-iq167_timescale_password}@timescaledb:5432/${TIMESCALE_DB:-iq167_timeseries}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-iq167_redis_password}@redis:6379/2
+      KAFKA_BROKERS: kafka:9092
+    ports:
+      - "8106:8006"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8006/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+
+  # Analytics Service (Python)
+  analytics-service:
+    build:
+      context: ./backend/services/analytics-service
+      dockerfile: Dockerfile
+    container_name: iq167-analytics-service
+    hostname: analytics-service
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SERVICE_NAME: analytics-service
+      SERVICE_PORT: 8007
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iq167}:${POSTGRES_PASSWORD:-iq167_secure_password}@postgres:5432/${POSTGRES_DB:-iq167}
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: 8123
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-iq167_analytics}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-iq167}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-iq167_clickhouse_password}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-iq167_redis_password}@redis:6379/3
+    ports:
+      - "8107:8007"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8007/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+  # Notification Service (Go)
+  notification-service:
+    build:
+      context: ./backend/services/notification-service
+      dockerfile: Dockerfile
+    container_name: iq167-notification-service
+    hostname: notification-service
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SERVICE_NAME: notification-service
+      SERVICE_PORT: 8008
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-iq167}
+      POSTGRES_USER: ${POSTGRES_USER:-iq167}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iq167_secure_password}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-iq167_redis_password}
+      KAFKA_BROKERS: kafka:9092
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+    ports:
+      - "8108:8008"
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8008/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  # Agent Orchestrator (Python + Ray)
+  agent-orchestrator:
+    build:
+      context: ./agents
+      dockerfile: Dockerfile
+    container_name: iq167-agent-orchestrator
+    hostname: agent-orchestrator
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      SERVICE_NAME: agent-orchestrator
+      SERVICE_PORT: 8009
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iq167}:${POSTGRES_PASSWORD:-iq167_secure_password}@postgres:5432/${POSTGRES_DB:-iq167}
+      TIMESCALE_URL: postgresql://${TIMESCALE_USER:-iq167}:${TIMESCALE_PASSWORD:-iq167_timescale_password}@timescaledb:5432/${TIMESCALE_DB:-iq167_timeseries}
+      MONGODB_URL: mongodb://${MONGO_USER:-iq167}:${MONGO_PASSWORD:-iq167_mongo_password}@mongodb:27017/${MONGO_DB:-iq167}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-iq167_redis_password}@redis:6379/4
+      KAFKA_BROKERS: kafka:9092
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      RAY_ADDRESS: auto
+    ports:
+      - "8109:8009"
+      - "8265:8265"  # Ray Dashboard
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8009/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 8G
+          cpus: '4'
+
+  # ===========================================================================
+  # FRONTEND
+  # ===========================================================================
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: iq167-frontend
+    hostname: frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8000
+      VITE_WS_URL: ws://localhost:8000
+    ports:
+      - "5173:5173"
+    networks:
+      - iq167-network
+    profiles:
+      - frontend
+    depends_on:
+      - kong
+
+  # ===========================================================================
+  # MONITORING STACK
+  # ===========================================================================
+
+  # Prometheus - Metrics
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: iq167-prometheus
+    hostname: prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+    volumes:
+      - prometheus_data:/prometheus
+      - ./infrastructure/docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - iq167-network
+    profiles:
+      - monitoring
+
+  # Grafana - Visualization
+  grafana:
+    image: grafana/grafana:10.2.2
+    container_name: iq167-grafana
+    hostname: grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_INSTALL_PLUGINS: grafana-clock-panel,grafana-piechart-panel
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infrastructure/docker/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+    networks:
+      - iq167-network
+    profiles:
+      - monitoring
+    depends_on:
+      - prometheus
+
+  # Loki - Logging
+  loki:
+    image: grafana/loki:2.9.2
+    container_name: iq167-loki
+    hostname: loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - loki_data:/loki
+      - ./infrastructure/docker/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+    ports:
+      - "3100:3100"
+    networks:
+      - iq167-network
+    profiles:
+      - monitoring
+
+  # Jaeger - Tracing
+  jaeger:
+    image: jaegertracing/all-in-one:1.52
+    container_name: iq167-jaeger
+    hostname: jaeger
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"  # UI
+      - "14268:14268"  # HTTP collector
+      - "4317:4317"    # OTLP gRPC
+      - "4318:4318"    # OTLP HTTP
+    networks:
+      - iq167-network
+    profiles:
+      - monitoring
+
+  # ===========================================================================
+  # DEVELOPMENT TOOLS
+  # ===========================================================================
+
+  # Redis Commander
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: iq167-redis-commander
+    hostname: redis-commander
+    restart: unless-stopped
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-iq167_redis_password}
+    ports:
+      - "8081:8081"
+    networks:
+      - iq167-network
+    profiles:
+      - tools
+    depends_on:
+      - redis
+
+  # Kafka UI
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: iq167-kafka-ui
+    hostname: kafka-ui
+    restart: unless-stopped
+    environment:
+      KAFKA_CLUSTERS_0_NAME: iq167
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    ports:
+      - "8082:8080"
+    networks:
+      - iq167-network
+    profiles:
+      - tools
+    depends_on:
+      - kafka
+
+  # pgAdmin
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: iq167-pgadmin
+    hostname: pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@maxamcapital.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+    ports:
+      - "5050:80"
+    networks:
+      - iq167-network
+    profiles:
+      - tools
+    depends_on:
+      - postgres

@@ -1,0 +1,209 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA - Admin Dashboard Service Docker Compose
+# =============================================================================
+
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------------------------
+  # Admin Dashboard Service
+  # ---------------------------------------------------------------------------
+  admin-dashboard-service:
+    build:
+      context: .
+      target: development
+    container_name: iq167-admin-dashboard
+    ports:
+      - "8025:8025"
+      - "9125:9125"
+    environment:
+      - ADMIN_ENVIRONMENT=development
+      - ADMIN_DEBUG=true
+      - ADMIN_LOG_LEVEL=DEBUG
+      - ADMIN_DATABASE_URL=postgresql+asyncpg://iq167:iq167pass@postgres:5432/iq167_admin
+      - ADMIN_REDIS_URL=redis://redis:6379/17
+      - ADMIN_JWT_SECRET_KEY=dev-secret-key-change-in-production
+      - ADMIN_PROMETHEUS_URL=http://prometheus:9090
+      - ADMIN_GRAFANA_URL=http://grafana:3000
+    volumes:
+      - .:/app
+      - backup_data:/var/backups/iq167
+      - report_data:/tmp/reports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL Database
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:15-alpine
+    container_name: iq167-admin-postgres
+    ports:
+      - "5455:5432"
+    environment:
+      - POSTGRES_USER=iq167
+      - POSTGRES_PASSWORD=iq167pass
+      - POSTGRES_DB=iq167_admin
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iq167 -d iq167_admin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Redis Cache
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: iq167-admin-redis
+    ports:
+      - "6403:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Prometheus
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: iq167-admin-prometheus
+    ports:
+      - "9195:9090"
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Grafana
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:10.2.2
+    container_name: iq167-admin-grafana
+    ports:
+      - "3025:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=iq167admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-piechart-panel
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Alertmanager (Optional)
+  # ---------------------------------------------------------------------------
+  alertmanager:
+    image: prom/alertmanager:v0.26.0
+    container_name: iq167-admin-alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - alertmanager_data:/alertmanager
+    profiles:
+      - alerting
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL Admin (Optional)
+  # ---------------------------------------------------------------------------
+  pgadmin:
+    image: dpage/pgadmin4:8.0
+    container_name: iq167-admin-pgadmin
+    ports:
+      - "5050:80"
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=admin@iq167.com
+      - PGADMIN_DEFAULT_PASSWORD=admin
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    profiles:
+      - dev-tools
+    depends_on:
+      - postgres
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Redis Commander (Optional)
+  # ---------------------------------------------------------------------------
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: iq167-admin-redis-commander
+    ports:
+      - "8081:8081"
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    profiles:
+      - dev-tools
+    depends_on:
+      - redis
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+  alertmanager_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+  backup_data:
+    driver: local
+  report_data:
+    driver: local
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  iq167-network:
+    driver: bridge

@@ -1,0 +1,262 @@
+# IQ-167 V5.0 ULTRA - ML Training Service Docker Compose
+# Local development environment
+
+version: '3.8'
+
+services:
+  # ============================================================
+  # ML Training Service
+  # ============================================================
+  ml-training-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: iq167-ml-training
+    ports:
+      - "8017:8017"
+      - "9117:9117"
+    environment:
+      - SERVICE_NAME=ml-training-service
+      - SERVICE_PORT=8017
+      - METRICS_PORT=9117
+      - LOG_LEVEL=DEBUG
+      - DEBUG=true
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/iq167_ml
+      - REDIS_URL=redis://redis:6379/9
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - MODEL_STORAGE_PATH=/app/models
+      - ARTIFACT_STORAGE_PATH=/app/artifacts
+      - FEATURE_STORE_PATH=/app/features
+    volumes:
+      - .:/app
+      - ml-models:/app/models
+      - ml-artifacts:/app/artifacts
+      - ml-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8017/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - iq167-network
+
+  # ============================================================
+  # PostgreSQL Database
+  # ============================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: iq167-ml-postgres
+    ports:
+      - "5439:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=iq167_ml
+    volumes:
+      - ml-postgres-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iq167-network
+
+  # ============================================================
+  # Redis Cache
+  # ============================================================
+  redis:
+    image: redis:7-alpine
+    container_name: iq167-ml-redis
+    ports:
+      - "6389:6379"
+    volumes:
+      - ml-redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iq167-network
+
+  # ============================================================
+  # Kafka Message Queue
+  # ============================================================
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: iq167-ml-zookeeper
+    ports:
+      - "2189:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - iq167-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: iq167-ml-kafka
+    ports:
+      - "9099:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper
+    networks:
+      - iq167-network
+
+  # ============================================================
+  # MLflow Tracking Server
+  # ============================================================
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.10.0
+    container_name: iq167-mlflow
+    ports:
+      - "5000:5000"
+    environment:
+      - MLFLOW_BACKEND_STORE_URI=postgresql://postgres:postgres@postgres:5432/iq167_ml
+      - MLFLOW_DEFAULT_ARTIFACT_ROOT=/mlflow/artifacts
+    volumes:
+      - mlflow-artifacts:/mlflow/artifacts
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri postgresql://postgres:postgres@postgres:5432/iq167_ml --default-artifact-root /mlflow/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - iq167-network
+    profiles:
+      - mlops
+
+  # ============================================================
+  # MinIO Object Storage (S3 compatible)
+  # ============================================================
+  minio:
+    image: minio/minio:latest
+    container_name: iq167-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    volumes:
+      - minio-data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - iq167-network
+    profiles:
+      - storage
+
+  # ============================================================
+  # Prometheus Monitoring
+  # ============================================================
+  prometheus:
+    image: prom/prometheus:v2.47.0
+    container_name: iq167-ml-prometheus
+    ports:
+      - "9099:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ml-prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    networks:
+      - iq167-network
+    profiles:
+      - monitoring
+
+  # ============================================================
+  # Grafana Dashboards
+  # ============================================================
+  grafana:
+    image: grafana/grafana:10.1.0
+    container_name: iq167-ml-grafana
+    ports:
+      - "3017:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ml-grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - iq167-network
+    profiles:
+      - monitoring
+
+  # ============================================================
+  # Ray Cluster (for distributed training)
+  # ============================================================
+  ray-head:
+    image: rayproject/ray:2.9.1-py311
+    container_name: iq167-ray-head
+    ports:
+      - "8265:8265"
+      - "6379:6379"
+    command: ray start --head --port=6379 --dashboard-host=0.0.0.0
+    shm_size: '4gb'
+    networks:
+      - iq167-network
+    profiles:
+      - distributed
+
+  ray-worker:
+    image: rayproject/ray:2.9.1-py311
+    command: ray start --address=ray-head:6379
+    shm_size: '4gb'
+    depends_on:
+      - ray-head
+    deploy:
+      replicas: 2
+    networks:
+      - iq167-network
+    profiles:
+      - distributed
+
+# ============================================================
+# Networks
+# ============================================================
+networks:
+  iq167-network:
+    driver: bridge
+
+# ============================================================
+# Volumes
+# ============================================================
+volumes:
+  ml-postgres-data:
+  ml-redis-data:
+  ml-models:
+  ml-artifacts:
+  ml-data:
+  ml-prometheus-data:
+  ml-grafana-data:
+  mlflow-artifacts:
+  minio-data:

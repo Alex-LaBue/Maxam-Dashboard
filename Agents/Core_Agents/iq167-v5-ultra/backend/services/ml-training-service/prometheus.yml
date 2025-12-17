@@ -1,0 +1,47 @@
+# IQ-167 V5.0 ULTRA - ML Training Service Prometheus Configuration
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+  # ML Training Service metrics
+  - job_name: 'ml-training-service'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['ml-training-service:9117']
+    metrics_path: /metrics
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Redis metrics
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:6379']
+
+  # PostgreSQL metrics (if using postgres_exporter)
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres:5432']
+
+  # MLflow metrics
+  - job_name: 'mlflow'
+    static_configs:
+      - targets: ['mlflow:5000']
+    metrics_path: /metrics
+
+  # Ray cluster metrics
+  - job_name: 'ray'
+    static_configs:
+      - targets: ['ray-head:8265']
+    metrics_path: /metrics

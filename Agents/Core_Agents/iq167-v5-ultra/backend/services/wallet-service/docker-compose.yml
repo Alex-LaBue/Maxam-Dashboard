@@ -1,0 +1,146 @@
+# IQ-167 V5.0 ULTRA - Wallet & Custody Service
+# Docker Compose for local development
+
+version: '3.8'
+
+services:
+  wallet-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: iq167-wallet-service
+    ports:
+      - "8013:8013"
+      - "9113:9113"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/iq167_wallet
+      - REDIS_URL=redis://redis:6379/8
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - LOG_LEVEL=DEBUG
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8013/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: iq167-wallet-postgres
+    ports:
+      - "5438:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=iq167_wallet
+    volumes:
+      - wallet-postgres-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: iq167-wallet-redis
+    ports:
+      - "6388:6379"
+    volumes:
+      - wallet-redis-data:/data
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: redis-server --appendonly yes
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: iq167-wallet-kafka
+    ports:
+      - "9098:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9098
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    depends_on:
+      - zookeeper
+    networks:
+      - iq167-network
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: iq167-wallet-zookeeper
+    ports:
+      - "2188:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - iq167-network
+
+  # Optional: Prometheus for metrics
+  prometheus:
+    image: prom/prometheus:v2.47.0
+    container_name: iq167-wallet-prometheus
+    ports:
+      - "9098:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - wallet-prometheus-data:/prometheus
+    networks:
+      - iq167-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    profiles:
+      - monitoring
+
+  # Optional: Grafana for dashboards
+  grafana:
+    image: grafana/grafana:10.1.0
+    container_name: iq167-wallet-grafana
+    ports:
+      - "3013:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - wallet-grafana-data:/var/lib/grafana
+    networks:
+      - iq167-network
+    depends_on:
+      - prometheus
+    profiles:
+      - monitoring
+
+networks:
+  iq167-network:
+    driver: bridge
+    name: iq167-network
+
+volumes:
+  wallet-postgres-data:
+  wallet-redis-data:
+  wallet-prometheus-data:
+  wallet-grafana-data:

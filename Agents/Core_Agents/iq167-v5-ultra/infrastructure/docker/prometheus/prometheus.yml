@@ -1,0 +1,175 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA - Prometheus Configuration
+# =============================================================================
+# © 2024-2025 Maxam Capital Management LLC
+# Metrics collection and alerting configuration
+# =============================================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'iq167-v5-ultra'
+    environment: 'development'
+
+# =============================================================================
+# ALERTING
+# =============================================================================
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+          # - alertmanager:9093
+
+# =============================================================================
+# RULE FILES
+# =============================================================================
+
+rule_files:
+  # - "alerts/*.yml"
+  # - "recording_rules/*.yml"
+
+# =============================================================================
+# SCRAPE CONFIGS
+# =============================================================================
+
+scrape_configs:
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Kong API Gateway
+  - job_name: 'kong'
+    static_configs:
+      - targets: ['kong:8001']
+    metrics_path: /metrics
+
+  # Auth Service (Go)
+  - job_name: 'auth-service'
+    static_configs:
+      - targets: ['auth-service:8001']
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  # User Service (Python/FastAPI)
+  - job_name: 'user-service'
+    static_configs:
+      - targets: ['user-service:8002']
+    metrics_path: /metrics
+
+  # Portfolio Service (Python/FastAPI)
+  - job_name: 'portfolio-service'
+    static_configs:
+      - targets: ['portfolio-service:8003']
+    metrics_path: /metrics
+
+  # Trading Service (Rust/Actix)
+  - job_name: 'trading-service'
+    static_configs:
+      - targets: ['trading-service:8004']
+    metrics_path: /metrics
+    scrape_interval: 5s  # More frequent for trading
+
+  # Market Data Service (Rust/Actix)
+  - job_name: 'market-data-service'
+    static_configs:
+      - targets: ['market-data-service:8005']
+    metrics_path: /metrics
+    scrape_interval: 5s
+
+  # Risk Service (Python/FastAPI)
+  - job_name: 'risk-service'
+    static_configs:
+      - targets: ['risk-service:8006']
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  # Analytics Service (Python/FastAPI)
+  - job_name: 'analytics-service'
+    static_configs:
+      - targets: ['analytics-service:8007']
+    metrics_path: /metrics
+
+  # Notification Service (Go)
+  - job_name: 'notification-service'
+    static_configs:
+      - targets: ['notification-service:8008']
+    metrics_path: /metrics
+
+  # Agent Orchestrator (Python/Ray)
+  - job_name: 'agent-orchestrator'
+    static_configs:
+      - targets: ['agent-orchestrator:8009']
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  # Ray Dashboard (Agent Orchestrator)
+  - job_name: 'ray-dashboard'
+    static_configs:
+      - targets: ['agent-orchestrator:8265']
+    metrics_path: /api/prometheus
+
+  # PostgreSQL Exporter
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+
+  # Redis Exporter
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+
+  # Kafka Exporter
+  - job_name: 'kafka'
+    static_configs:
+      - targets: ['kafka-exporter:9308']
+
+  # MongoDB Exporter
+  - job_name: 'mongodb'
+    static_configs:
+      - targets: ['mongodb-exporter:9216']
+
+  # ClickHouse
+  - job_name: 'clickhouse'
+    static_configs:
+      - targets: ['clickhouse:9363']
+
+  # Node Exporter (System Metrics)
+  - job_name: 'node'
+    static_configs:
+      - targets: ['node-exporter:9100']
+
+  # cAdvisor (Container Metrics)
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+
+# =============================================================================
+# REMOTE WRITE (for long-term storage)
+# =============================================================================
+
+# remote_write:
+#   - url: "http://thanos-receive:19291/api/v1/receive"
+#     queue_config:
+#       max_samples_per_send: 10000
+#       batch_send_deadline: 5s
+#       capacity: 100000
+
+# =============================================================================
+# RECORDING RULES (inline for development)
+# =============================================================================
+
+# Example recording rules:
+# groups:
+#   - name: trading_rules
+#     rules:
+#       - record: trading:order_latency:p99
+#         expr: histogram_quantile(0.99, sum(rate(order_execution_duration_seconds_bucket[5m])) by (le))
+#       
+#       - record: trading:orders_per_second
+#         expr: sum(rate(orders_total[1m]))
+#       
+#       - record: trading:fill_rate
+#         expr: sum(rate(orders_filled_total[5m])) / sum(rate(orders_total[5m]))

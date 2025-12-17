@@ -1,0 +1,66 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA - Feature Store Service Prometheus Configuration
+# =============================================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: 'iq167-feature-store'
+    environment: 'development'
+
+# =============================================================================
+# Alerting Configuration
+# =============================================================================
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# =============================================================================
+# Rule Files
+# =============================================================================
+rule_files: []
+
+# =============================================================================
+# Scrape Configurations
+# =============================================================================
+scrape_configs:
+  # Feature Store Service
+  - job_name: 'feature-store-service'
+    static_configs:
+      - targets: ['feature-store-service:9121']
+    metrics_path: /metrics
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # Redis Metrics (using redis_exporter if available)
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:6379']
+    metrics_path: /metrics
+    scrape_interval: 15s
+
+  # PostgreSQL Metrics (using postgres_exporter if available)
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres:5432']
+    metrics_path: /metrics
+    scrape_interval: 15s
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+# =============================================================================
+# Remote Write (optional - for long-term storage)
+# =============================================================================
+# remote_write:
+#   - url: "http://cortex:9009/api/v1/push"
+
+# =============================================================================
+# Remote Read (optional - for querying historical data)
+# =============================================================================
+# remote_read:
+#   - url: "http://cortex:9009/api/v1/read"

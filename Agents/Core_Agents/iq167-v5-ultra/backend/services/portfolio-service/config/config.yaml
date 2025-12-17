@@ -1,0 +1,153 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA Portfolio Service Configuration
+# =============================================================================
+
+server:
+  host: "0.0.0.0"
+  port: 8007
+  workers: 4
+  debug: false
+
+database:
+  url: "postgresql+asyncpg://postgres:postgres@localhost:5432/iq167_portfolio"
+  pool_size: 20
+  max_overflow: 10
+  pool_pre_ping: true
+  echo: false
+
+redis:
+  url: "redis://localhost:6379/4"
+  pool_size: 10
+  ttl:
+    portfolio: 300  # 5 minutes
+    positions: 60   # 1 minute
+    nav: 60         # 1 minute
+    prices: 30      # 30 seconds
+    pnl: 60         # 1 minute
+
+kafka:
+  brokers: "localhost:9092"
+  group_id: "portfolio-service"
+  topics:
+    portfolio_events: "portfolio.events"
+    position_updates: "portfolio.positions"
+    trade_executions: "trading.executions"
+    pnl_updates: "portfolio.pnl"
+
+# -----------------------------------------------------------------------------
+# NAV Configuration
+# -----------------------------------------------------------------------------
+nav:
+  calculation_interval_seconds: 60
+  history_retention_days: 365
+  snapshot_schedule: "0 */1 * * *"  # Every hour
+
+# -----------------------------------------------------------------------------
+# Position Management
+# -----------------------------------------------------------------------------
+positions:
+  default_base_currency: "USD"
+  max_per_portfolio: 1000
+  sync_interval_seconds: 30
+  
+  # Asset class specific settings
+  asset_classes:
+    crypto:
+      precision: 18
+      min_quantity: "0.00000001"
+    equity:
+      precision: 4
+      min_quantity: "0.0001"
+    fixed_income:
+      precision: 2
+      min_quantity: "1"
+    commodity:
+      precision: 4
+      min_quantity: "0.01"
+
+# -----------------------------------------------------------------------------
+# P&L Configuration
+# -----------------------------------------------------------------------------
+pnl:
+  # Cost basis method: fifo, lifo, average
+  calculation_method: "fifo"
+  realized_tracking: true
+  unrealized_tracking: true
+  
+  # Tax lot configuration
+  tax_lots:
+    track_holding_period: true
+    short_term_days: 365
+    wash_sale_detection: true
+
+# -----------------------------------------------------------------------------
+# Fee Structure
+# -----------------------------------------------------------------------------
+fees:
+  trading:
+    default_pct: 0.001  # 0.1%
+    min_fee: 0.01
+    max_fee: 1000
+  management:
+    default_pct: 0.02   # 2% annual
+    calculation: "daily_accrual"
+  performance:
+    default_pct: 0.20   # 20%
+    high_water_mark: true
+    hurdle_rate: 0.0
+
+# -----------------------------------------------------------------------------
+# Performance Metrics
+# -----------------------------------------------------------------------------
+performance:
+  risk_free_rate: 0.05  # 5% annual
+  benchmark: "SPY"
+  periods:
+    - daily
+    - weekly
+    - monthly
+    - quarterly
+    - yearly
+    - all_time
+
+# -----------------------------------------------------------------------------
+# External Services
+# -----------------------------------------------------------------------------
+external_services:
+  market_data:
+    url: "http://localhost:8004"
+    timeout: 30
+  trading:
+    url: "http://localhost:8003"
+    timeout: 30
+  risk:
+    url: "http://localhost:8006"
+    timeout: 30
+
+# -----------------------------------------------------------------------------
+# Monitoring
+# -----------------------------------------------------------------------------
+monitoring:
+  metrics:
+    enabled: true
+    port: 9107
+  logging:
+    level: "INFO"
+    format: "json"
+
+# -----------------------------------------------------------------------------
+# Portfolio Types
+# -----------------------------------------------------------------------------
+portfolio_types:
+  trading:
+    max_leverage: 3.0
+    margin_enabled: true
+  investment:
+    max_leverage: 1.0
+    margin_enabled: false
+  hedge:
+    max_leverage: 5.0
+    margin_enabled: true
+  paper:
+    max_leverage: 10.0
+    margin_enabled: true

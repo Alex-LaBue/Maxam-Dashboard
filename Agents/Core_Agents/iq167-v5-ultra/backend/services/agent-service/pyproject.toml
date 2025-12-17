@@ -1,0 +1,89 @@
+[project]
+name = "agent-service"
+version = "1.0.0"
+description = "IQ-167 V5.0 ULTRA Agent Service - Multi-Agent AI Trading System"
+authors = [{ name = "Maxam Capital", email = "dev@maxamcapital.com" }]
+license = { text = "Proprietary" }
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    # Web Framework
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+    "python-multipart>=0.0.6",
+    
+    # Async
+    "asyncio>=3.4.3",
+    "aiohttp>=3.9.0",
+    "httpx>=0.26.0",
+    
+    # Database
+    "sqlalchemy[asyncio]>=2.0.25",
+    "asyncpg>=0.29.0",
+    "redis>=5.0.0",
+    "aioredis>=2.0.0",
+    
+    # Messaging
+    "aiokafka>=0.10.0",
+    
+    # AI/ML
+    "anthropic>=0.18.0",
+    "openai>=1.10.0",
+    "numpy>=1.26.0",
+    "pandas>=2.2.0",
+    "scikit-learn>=1.4.0",
+    "torch>=2.1.0",
+    "transformers>=4.37.0",
+    
+    # Technical Analysis
+    "ta>=0.11.0",
+    "pandas-ta>=0.3.14b0",
+    
+    # Data Processing
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+    
+    # Utilities
+    "python-jose[cryptography]>=3.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    "python-dotenv>=1.0.0",
+    "structlog>=24.1.0",
+    "prometheus-client>=0.19.0",
+    "tenacity>=8.2.0",
+    
+    # Date/Time
+    "python-dateutil>=2.8.2",
+    "pytz>=2024.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=4.1.0",
+    "black>=24.1.0",
+    "ruff>=0.1.0",
+    "mypy>=1.8.0",
+    "pre-commit>=3.6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 100
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

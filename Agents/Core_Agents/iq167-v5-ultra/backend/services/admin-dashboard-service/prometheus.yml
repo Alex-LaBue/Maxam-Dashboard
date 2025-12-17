@@ -1,0 +1,80 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA - Admin Dashboard Service Prometheus Configuration
+# =============================================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: 'iq167-admin-dashboard'
+
+# Alerting configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+          # - alertmanager:9093
+
+# Rule files
+rule_files:
+  # - "first_rules.yml"
+  # - "second_rules.yml"
+
+# Scrape configurations
+scrape_configs:
+  # Admin Dashboard Service
+  - job_name: 'admin-dashboard-service'
+    static_configs:
+      - targets: ['admin-dashboard-service:8025']
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  # PostgreSQL (via postgres_exporter if available)
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres:5432']
+    scrape_interval: 30s
+
+  # Redis (via redis_exporter if available)
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:6379']
+    scrape_interval: 15s
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # All IQ-167 Services
+  - job_name: 'iq167-services'
+    static_configs:
+      - targets:
+          - 'localhost:8000'   # API Gateway
+          - 'localhost:8001'   # Auth Service
+          - 'localhost:8002'   # User Service
+          - 'localhost:8003'   # Market Data Service
+          - 'localhost:8004'   # Signal Service
+          - 'localhost:8005'   # Risk Service
+          - 'localhost:8006'   # Order Service
+          - 'localhost:8007'   # Execution Service
+          - 'localhost:8008'   # Portfolio Service
+          - 'localhost:8009'   # Position Service
+          - 'localhost:8010'   # PnL Service
+          - 'localhost:8011'   # Reporting Service
+          - 'localhost:8012'   # Backtesting Service
+          - 'localhost:8013'   # Agent Orchestration
+          - 'localhost:8014'   # Sentiment Service
+          - 'localhost:8015'   # Technical Service
+          - 'localhost:8016'   # Fundamental Service
+          - 'localhost:8017'   # Liquidity Service
+          - 'localhost:8018'   # Risk Analysis Service
+          - 'localhost:8019'   # Signal Synthesis
+          - 'localhost:8020'   # Model Registry
+          - 'localhost:8022'   # Data Validation
+          - 'localhost:8023'   # Workflow Orchestration
+          - 'localhost:8024'   # Notification Service
+          - 'localhost:8025'   # Admin Dashboard
+    metrics_path: /metrics
+    scrape_interval: 15s
+    scrape_timeout: 10s

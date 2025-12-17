@@ -1,0 +1,57 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA - Notification Service Prometheus Configuration
+# =============================================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    service: 'notification-service'
+    environment: 'development'
+
+# Alerting configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# Rule files for alerting
+rule_files: []
+
+# Scrape configurations
+scrape_configs:
+  # ==========================================================================
+  # Notification Service Metrics
+  # ==========================================================================
+  - job_name: 'notification-service'
+    static_configs:
+      - targets: ['notification-service:9124']
+    metrics_path: /prometheus
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # ==========================================================================
+  # Redis Metrics (requires redis_exporter)
+  # ==========================================================================
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis:6379']
+    metrics_path: /metrics
+    scrape_interval: 30s
+
+  # ==========================================================================
+  # PostgreSQL Metrics (requires postgres_exporter)
+  # ==========================================================================
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres:5432']
+    metrics_path: /metrics
+    scrape_interval: 30s
+
+  # ==========================================================================
+  # Prometheus Self-Monitoring
+  # ==========================================================================
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+    scrape_interval: 30s

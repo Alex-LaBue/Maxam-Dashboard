@@ -1,0 +1,94 @@
+[package]
+name = "market-data-service"
+version = "1.0.0"
+edition = "2021"
+authors = ["Maxam Capital <dev@maxamcapital.com>"]
+description = "IQ-167 V5.0 ULTRA Market Data Service - Real-time price feeds and OHLCV data"
+license = "Proprietary"
+rust-version = "1.75"
+
+[dependencies]
+# Async runtime
+tokio = { version = "1.35", features = ["full", "tracing"] }
+tokio-stream = "0.1"
+
+# Web framework
+axum = { version = "0.7", features = ["ws", "macros", "tracing"] }
+tower = "0.4"
+tower-http = { version = "0.5", features = ["cors", "compression-gzip", "timeout", "trace"] }
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_with = { version = "3.4", features = ["chrono"] }
+
+# Database
+sqlx = { version = "0.7", features = ["runtime-tokio", "postgres", "chrono", "uuid", "rust_decimal", "json"] }
+deadpool-redis = { version = "0.14", features = ["rt_tokio_1"] }
+redis = { version = "0.24", features = ["tokio-comp", "connection-manager"] }
+
+# Messaging
+rdkafka = { version = "0.36", features = ["ssl", "sasl"] }
+
+# Types
+uuid = { version = "1.6", features = ["v4", "v7", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+rust_decimal = { version = "1.33", features = ["serde", "serde-with-str", "maths"] }
+rust_decimal_macros = "1.33"
+
+# Validation
+validator = { version = "0.16", features = ["derive"] }
+
+# Configuration
+config = "0.14"
+dotenvy = "0.15"
+
+# Logging & Tracing
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+opentelemetry = { version = "0.21", features = ["trace", "metrics"] }
+
+# HTTP client for external APIs
+reqwest = { version = "0.11", features = ["json", "rustls-tls", "gzip", "stream"] }
+
+# WebSocket
+tokio-tungstenite = { version = "0.21", features = ["native-tls"] }
+futures-util = "0.3"
+
+# Metrics
+prometheus = "0.13"
+axum-prometheus = "0.6"
+
+# JWT
+jsonwebtoken = "9.2"
+
+# Utilities
+async-trait = "0.1"
+futures = "0.3"
+parking_lot = "0.12"
+dashmap = "5.5"
+crossbeam = "0.8"
+thiserror = "1.0"
+anyhow = "1.0"
+bytes = "1.5"
+url = "2.5"
+
+# Time series & statistics
+ta = "0.5"  # Technical analysis library
+
+[dev-dependencies]
+tokio-test = "0.4"
+mockall = "0.12"
+wiremock = "0.5"
+fake = { version = "2.9", features = ["derive", "chrono", "uuid"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = 3
+
+[[bin]]
+name = "market-data-service"
+path = "src/main.rs"

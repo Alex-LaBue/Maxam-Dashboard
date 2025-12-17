@@ -1,0 +1,56 @@
+# IQ-167 V5.0 ULTRA Agent Service Dependencies
+# ==============================================
+
+# Web Framework
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.6
+
+# Async
+aiohttp>=3.9.0
+httpx>=0.26.0
+
+# Database
+sqlalchemy[asyncio]>=2.0.25
+asyncpg>=0.29.0
+redis>=5.0.0
+
+# Messaging
+aiokafka>=0.10.0
+
+# AI/ML
+anthropic>=0.18.0
+openai>=1.10.0
+numpy>=1.26.0
+pandas>=2.2.0
+scikit-learn>=1.4.0
+
+# Technical Analysis
+ta>=0.11.0
+pandas-ta>=0.3.14b0
+
+# Data Processing
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# Security
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+
+# Utilities
+python-dotenv>=1.0.0
+structlog>=24.1.0
+prometheus-client>=0.19.0
+tenacity>=8.2.0
+
+# Date/Time
+python-dateutil>=2.8.2
+pytz>=2024.1
+
+# Development (install with: pip install -r requirements-dev.txt)
+# pytest>=8.0.0
+# pytest-asyncio>=0.23.0
+# pytest-cov>=4.1.0
+# black>=24.1.0
+# ruff>=0.1.0
+# mypy>=1.8.0

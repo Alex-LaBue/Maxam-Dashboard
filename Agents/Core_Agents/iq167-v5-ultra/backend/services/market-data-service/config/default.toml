@@ -1,0 +1,78 @@
+# IQ-167 V5.0 ULTRA Market Data Service Configuration
+
+[server]
+port = 8004
+host = "0.0.0.0"
+workers = 4
+request_timeout = "30s"
+
+[database]
+url = "postgresql://postgres:postgres@localhost:5432/iq167_market_data"
+max_connections = 25
+min_connections = 5
+connect_timeout = "10s"
+
+[redis]
+url = "redis://localhost:6379/1"
+pool_size = 10
+
+[kafka]
+brokers = "localhost:9092"
+group_id = "market-data-service"
+price_topic = "market.prices"
+ohlcv_topic = "market.ohlcv"
+trade_topic = "market.trades"
+
+[jwt]
+secret = "your-secret-key-min-32-characters-here"
+issuer = "maxam-capital"
+audience = "iq167-api"
+
+[providers.binance]
+enabled = true
+api_url = "https://api.binance.com"
+ws_url = "wss://stream.binance.com:9443"
+# api_key = ""  # Optional for public endpoints
+# api_secret = ""
+testnet = false
+
+[providers.coinbase]
+enabled = true
+api_url = "https://api.exchange.coinbase.com"
+ws_url = "wss://ws-feed.exchange.coinbase.com"
+# api_key = ""
+# api_secret = ""
+# passphrase = ""
+
+[providers.jupiter]
+enabled = true
+api_url = "https://quote-api.jup.ag/v6"
+price_api_url = "https://price.jup.ag/v4"
+solana_rpc_url = "https://api.mainnet-beta.solana.com"
+
+[providers.coingecko]
+enabled = true
+api_url = "https://api.coingecko.com/api/v3"
+# api_key = ""  # Pro API key
+rate_limit_per_minute = 50
+
+[providers.tradingview]
+enabled = false
+# api_url = ""
+
+[cache]
+price_ttl_secs = 5
+ohlcv_ttl_secs = 60
+orderbook_ttl_secs = 2
+ticker_ttl_secs = 10
+asset_ttl_secs = 3600
+
+[websocket]
+heartbeat_interval_secs = 30
+connection_timeout_secs = 60
+max_connections = 1000
+max_subscriptions_per_connection = 100
+
+[metrics]
+enabled = true
+port = 9104

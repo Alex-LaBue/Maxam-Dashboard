@@ -1,0 +1,222 @@
+# IQ-167 V5.0 ULTRA - Experiment Tracking Service
+# Docker Compose Configuration
+
+version: "3.9"
+
+services:
+  # ================================================================
+  # Main Service
+  # ================================================================
+  experiment-tracking-service:
+    build:
+      context: .
+      target: production
+    container_name: iq167-experiment-tracking
+    ports:
+      - "8020:8020"
+      - "9120:9120"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/iq167_experiments
+      - REDIS_URL=redis://redis:6379/12
+      - DEBUG=false
+      - ARTIFACT_STORAGE_TYPE=local
+      - ARTIFACT_LOCAL_PATH=/data/experiments
+      - MLFLOW_ENABLED=true
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    volumes:
+      - experiment-data:/data/experiments
+      - artifact-data:/data/artifacts
+      - checkpoint-data:/data/checkpoints
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8020/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ================================================================
+  # PostgreSQL Database
+  # ================================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: iq167-experiments-postgres
+    ports:
+      - "5442:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=iq167_experiments
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ================================================================
+  # Redis Cache
+  # ================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: iq167-experiments-redis
+    ports:
+      - "6392:6379"
+    command: redis-server --appendonly yes --maxmemory 1gb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ================================================================
+  # MLflow Tracking Server (Optional)
+  # ================================================================
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.10.0
+    container_name: iq167-mlflow
+    ports:
+      - "5020:5000"
+    environment:
+      - MLFLOW_BACKEND_STORE_URI=postgresql://postgres:postgres@postgres:5432/mlflow
+      - MLFLOW_DEFAULT_ARTIFACT_ROOT=s3://iq167-mlflow/
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+      - MLFLOW_S3_ENDPOINT_URL=http://minio:9000
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri postgresql://postgres:postgres@postgres:5432/mlflow --default-artifact-root s3://iq167-mlflow/
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - mlflow
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ================================================================
+  # MinIO Object Storage (Optional)
+  # ================================================================
+  minio:
+    image: minio/minio:latest
+    container_name: iq167-experiments-minio
+    ports:
+      - "9006:9000"
+      - "9007:9001"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    profiles:
+      - storage
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ================================================================
+  # MinIO Bucket Initialization
+  # ================================================================
+  minio-init:
+    image: minio/mc:latest
+    container_name: iq167-experiments-minio-init
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      sleep 5;
+      mc alias set myminio http://minio:9000 minioadmin minioadmin;
+      mc mb myminio/iq167-experiments --ignore-existing;
+      mc mb myminio/iq167-artifacts --ignore-existing;
+      mc mb myminio/iq167-checkpoints --ignore-existing;
+      mc mb myminio/iq167-mlflow --ignore-existing;
+      mc anonymous set download myminio/iq167-experiments;
+      echo 'Buckets created successfully';
+      "
+    profiles:
+      - storage
+    networks:
+      - iq167-network
+
+  # ================================================================
+  # Prometheus (Optional)
+  # ================================================================
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: iq167-experiments-prometheus
+    ports:
+      - "9102:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    profiles:
+      - monitoring
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+  # ================================================================
+  # Grafana (Optional)
+  # ================================================================
+  grafana:
+    image: grafana/grafana:10.2.3
+    container_name: iq167-experiments-grafana
+    ports:
+      - "3020:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+    profiles:
+      - monitoring
+    networks:
+      - iq167-network
+    restart: unless-stopped
+
+# ================================================================
+# Networks
+# ================================================================
+networks:
+  iq167-network:
+    driver: bridge
+
+# ================================================================
+# Volumes
+# ================================================================
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  prometheus-data:
+  grafana-data:
+  experiment-data:
+  artifact-data:
+  checkpoint-data:

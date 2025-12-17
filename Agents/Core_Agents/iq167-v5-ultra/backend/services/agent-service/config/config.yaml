@@ -1,0 +1,129 @@
+# IQ-167 V5.0 ULTRA Agent Service Configuration
+# ================================================
+
+# Server Configuration
+server:
+  host: "0.0.0.0"
+  port: 8005
+  workers: 4
+  debug: false
+
+# Database Configuration
+database:
+  url: "postgresql+asyncpg://postgres:postgres@localhost:5432/iq167_agents"
+  pool_size: 20
+  max_overflow: 10
+
+# Redis Configuration
+redis:
+  url: "redis://localhost:6379/2"
+  pool_size: 10
+
+# Kafka Configuration
+kafka:
+  brokers: "localhost:9092"
+  group_id: "agent-service"
+  topics:
+    signals: "agent.signals"
+    decisions: "agent.decisions"
+    events: "agent.events"
+
+# Agent Configuration
+agents:
+  cycle_interval_secs: 60
+  confidence_threshold: 0.6
+  consensus_required: 4
+
+  # Individual agent settings
+  sentiment:
+    enabled: true
+    weight: 0.25
+    confidence_threshold: 0.55
+    sources:
+      - twitter
+      - reddit
+      - discord
+      - news
+
+  fundamental:
+    enabled: true
+    weight: 0.20
+    confidence_threshold: 0.60
+    data_sources:
+      - defillama
+      - dune
+      - messari
+
+  technical:
+    enabled: true
+    weight: 0.30
+    confidence_threshold: 0.55
+    lookback_periods: 200
+    timeframes:
+      - "1m"
+      - "5m"
+      - "15m"
+      - "1h"
+      - "4h"
+      - "1d"
+
+  liquidity:
+    enabled: true
+    weight: 0.15
+    confidence_threshold: 0.60
+    min_depth_usd: 10000
+    max_slippage_bps: 100
+
+  portfolio:
+    enabled: true
+    weight: 0.05
+    confidence_threshold: 0.55
+    max_position_pct: 0.15
+    max_concentration_pct: 0.25
+    rebalance_threshold_pct: 0.03
+
+  risk:
+    enabled: true
+    weight: 0.05
+    confidence_threshold: 0.50
+    max_var_pct: 0.05
+    max_drawdown_pct: 0.15
+    max_leverage: 3.0
+    veto_enabled: true
+
+  master:
+    enabled: true
+    confidence_threshold: 0.55
+    consensus_required: 4
+
+# Active Symbols
+symbols:
+  - "SOL/USDT"
+  - "BTC/USDT"
+  - "ETH/USDT"
+  - "BNB/USDT"
+  - "XRP/USDT"
+  - "ADA/USDT"
+
+# External Services
+services:
+  market_data:
+    url: "http://localhost:8004"
+    timeout: 30
+  trading:
+    url: "http://localhost:8003"
+    timeout: 30
+
+# Logging
+logging:
+  level: "INFO"
+  format: "json"
+  output:
+    - stdout
+    - file:/app/logs/agent-service.log
+
+# Metrics
+metrics:
+  enabled: true
+  port: 9105
+  path: "/metrics"

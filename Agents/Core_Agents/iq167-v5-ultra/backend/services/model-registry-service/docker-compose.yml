@@ -1,0 +1,213 @@
+# IQ-167 V5.0 ULTRA - Model Registry Service
+# Docker Compose Configuration
+
+version: "3.8"
+
+services:
+  # ================================================================
+  # Model Registry Service
+  # ================================================================
+  model-registry-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: iq167-model-registry
+    ports:
+      - "8019:8019"   # API
+      - "9119:9119"   # Metrics
+    environment:
+      - SERVICE_NAME=model-registry-service
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/iq167_models
+      - REDIS_URL=redis://redis:6379/11
+      - ARTIFACT_STORAGE_TYPE=s3
+      - ARTIFACT_STORAGE_PATH=s3://iq167-models/
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+      - AWS_ENDPOINT_URL=http://minio:9000
+      - DEBUG=true
+    volumes:
+      - .:/app
+      - model-data:/data/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8019/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ================================================================
+  # PostgreSQL Database
+  # ================================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: iq167-models-postgres
+    ports:
+      - "5441:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=iq167_models
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ================================================================
+  # Redis Cache
+  # ================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: iq167-models-redis
+    ports:
+      - "6391:6379"
+    command: redis-server --maxmemory 1gb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ================================================================
+  # MinIO (S3-compatible object storage)
+  # ================================================================
+  minio:
+    image: minio/minio:latest
+    container_name: iq167-models-minio
+    ports:
+      - "9004:9000"   # API
+      - "9005:9001"   # Console
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio-data:/data
+    networks:
+      - iq167-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    profiles:
+      - storage
+
+  # MinIO bucket initialization
+  minio-init:
+    image: minio/mc:latest
+    container_name: iq167-models-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set myminio http://minio:9000 minioadmin minioadmin;
+      mc mb myminio/iq167-models --ignore-existing;
+      mc mb myminio/iq167-artifacts --ignore-existing;
+      mc mb myminio/iq167-checkpoints --ignore-existing;
+      echo 'Buckets created successfully';
+      "
+    networks:
+      - iq167-network
+    profiles:
+      - storage
+
+  # ================================================================
+  # MLflow Tracking Server (Optional)
+  # ================================================================
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.10.0
+    container_name: iq167-mlflow
+    ports:
+      - "5000:5000"
+    environment:
+      - MLFLOW_BACKEND_STORE_URI=postgresql://postgres:postgres@postgres:5432/mlflow
+      - MLFLOW_ARTIFACT_ROOT=s3://iq167-artifacts/
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+      - MLFLOW_S3_ENDPOINT_URL=http://minio:9000
+    command: mlflow server --host 0.0.0.0 --port 5000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - iq167-network
+    profiles:
+      - mlflow
+
+  # ================================================================
+  # Prometheus Monitoring
+  # ================================================================
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: iq167-models-prometheus
+    ports:
+      - "9101:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    networks:
+      - iq167-network
+    profiles:
+      - monitoring
+
+  # ================================================================
+  # Grafana Dashboards
+  # ================================================================
+  grafana:
+    image: grafana/grafana:10.2.3
+    container_name: iq167-models-grafana
+    ports:
+      - "3019:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - iq167-network
+    profiles:
+      - monitoring
+
+# ================================================================
+# Volumes
+# ================================================================
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  prometheus-data:
+  grafana-data:
+  model-data:
+
+# ================================================================
+# Networks
+# ================================================================
+networks:
+  iq167-network:
+    driver: bridge

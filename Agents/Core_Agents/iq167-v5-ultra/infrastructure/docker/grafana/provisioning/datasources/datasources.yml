@@ -1,0 +1,91 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA - Grafana Data Sources
+# =============================================================================
+# © 2024-2025 Maxam Capital Management LLC
+# =============================================================================
+
+apiVersion: 1
+
+datasources:
+  # Prometheus - Primary metrics
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: "5s"
+      queryTimeout: "60s"
+      httpMethod: POST
+
+  # Loki - Logs
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - datasourceName: Jaeger
+          matcherRegex: "trace_id=(\\w+)"
+          name: TraceID
+          url: "$${__value.raw}"
+
+  # Jaeger - Distributed tracing
+  - name: Jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686
+    editable: false
+
+  # PostgreSQL - Transactional data
+  - name: PostgreSQL
+    type: postgres
+    url: postgres:5432
+    database: iq167
+    user: iq167
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}
+    jsonData:
+      sslmode: disable
+      maxOpenConns: 10
+      maxIdleConns: 10
+      connMaxLifetime: 14400
+    editable: false
+
+  # TimescaleDB - Time series data
+  - name: TimescaleDB
+    type: postgres
+    url: timescaledb:5432
+    database: iq167_timeseries
+    user: iq167
+    secureJsonData:
+      password: ${TIMESCALE_PASSWORD}
+    jsonData:
+      sslmode: disable
+      maxOpenConns: 10
+      maxIdleConns: 10
+      connMaxLifetime: 14400
+      timescaledb: true
+    editable: false
+
+  # ClickHouse - Analytics
+  - name: ClickHouse
+    type: grafana-clickhouse-datasource
+    url: http://clickhouse:8123
+    jsonData:
+      defaultDatabase: iq167_analytics
+      username: iq167
+    secureJsonData:
+      password: ${CLICKHOUSE_PASSWORD}
+    editable: false
+
+  # Redis - Cache metrics
+  - name: Redis
+    type: redis-datasource
+    url: redis:6379
+    secureJsonData:
+      password: ${REDIS_PASSWORD}
+    editable: false

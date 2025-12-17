@@ -1,0 +1,20 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA - Grafana Dashboard Provisioning
+# =============================================================================
+# © 2024-2025 Maxam Capital Management LLC
+# =============================================================================
+
+apiVersion: 1
+
+providers:
+  - name: 'IQ-167 Dashboards'
+    orgId: 1
+    folder: 'IQ-167'
+    folderUid: 'iq167'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/json
+      foldersFromFilesStructure: true

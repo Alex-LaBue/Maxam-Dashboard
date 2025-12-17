@@ -1,0 +1,443 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA - Kong API Gateway Configuration
+# =============================================================================
+# © 2024-2025 Maxam Capital Management LLC
+# Declarative configuration for Kong Gateway
+# =============================================================================
+
+_format_version: "3.0"
+_transform: true
+
+# =============================================================================
+# SERVICES
+# =============================================================================
+
+services:
+  # Auth Service
+  - name: auth-service
+    url: http://auth-service:8001
+    connect_timeout: 10000
+    write_timeout: 60000
+    read_timeout: 60000
+    retries: 3
+    routes:
+      - name: auth-routes
+        paths:
+          - /api/v1/auth
+        strip_path: false
+        preserve_host: true
+
+  # User Service
+  - name: user-service
+    url: http://user-service:8002
+    connect_timeout: 10000
+    write_timeout: 60000
+    read_timeout: 60000
+    retries: 3
+    routes:
+      - name: user-routes
+        paths:
+          - /api/v1/users
+        strip_path: false
+        preserve_host: true
+
+  # Portfolio Service
+  - name: portfolio-service
+    url: http://portfolio-service:8003
+    connect_timeout: 10000
+    write_timeout: 60000
+    read_timeout: 60000
+    retries: 3
+    routes:
+      - name: portfolio-routes
+        paths:
+          - /api/v1/portfolio
+          - /api/v1/positions
+          - /api/v1/funds
+          - /api/v1/transactions
+        strip_path: false
+        preserve_host: true
+
+  # Trading Service
+  - name: trading-service
+    url: http://trading-service:8004
+    connect_timeout: 5000
+    write_timeout: 30000
+    read_timeout: 30000
+    retries: 2
+    routes:
+      - name: trading-routes
+        paths:
+          - /api/v1/orders
+          - /api/v1/trades
+          - /api/v1/venues
+        strip_path: false
+        preserve_host: true
+
+  # Market Data Service
+  - name: market-data-service
+    url: http://market-data-service:8005
+    connect_timeout: 5000
+    write_timeout: 30000
+    read_timeout: 30000
+    retries: 3
+    routes:
+      - name: market-data-routes
+        paths:
+          - /api/v1/market-data
+          - /api/v1/prices
+          - /api/v1/orderbook
+          - /api/v1/ohlcv
+        strip_path: false
+        preserve_host: true
+
+  # Risk Service
+  - name: risk-service
+    url: http://risk-service:8006
+    connect_timeout: 10000
+    write_timeout: 60000
+    read_timeout: 60000
+    retries: 3
+    routes:
+      - name: risk-routes
+        paths:
+          - /api/v1/risk
+          - /api/v1/limits
+          - /api/v1/alerts
+        strip_path: false
+        preserve_host: true
+
+  # Analytics Service
+  - name: analytics-service
+    url: http://analytics-service:8007
+    connect_timeout: 30000
+    write_timeout: 120000
+    read_timeout: 120000
+    retries: 2
+    routes:
+      - name: analytics-routes
+        paths:
+          - /api/v1/analytics
+          - /api/v1/reports
+          - /api/v1/metrics
+        strip_path: false
+        preserve_host: true
+
+  # Notification Service
+  - name: notification-service
+    url: http://notification-service:8008
+    connect_timeout: 10000
+    write_timeout: 60000
+    read_timeout: 60000
+    retries: 3
+    routes:
+      - name: notification-routes
+        paths:
+          - /api/v1/notifications
+        strip_path: false
+        preserve_host: true
+
+  # Agent Orchestrator
+  - name: agent-orchestrator
+    url: http://agent-orchestrator:8009
+    connect_timeout: 10000
+    write_timeout: 60000
+    read_timeout: 60000
+    retries: 2
+    routes:
+      - name: agent-routes
+        paths:
+          - /api/v1/agents
+          - /api/v1/signals
+        strip_path: false
+        preserve_host: true
+
+  # WebSocket Service (for real-time updates)
+  - name: websocket-service
+    url: http://notification-service:8008
+    routes:
+      - name: websocket-routes
+        paths:
+          - /ws
+        protocols:
+          - http
+          - https
+
+# =============================================================================
+# PLUGINS - Global
+# =============================================================================
+
+plugins:
+  # CORS
+  - name: cors
+    config:
+      origins:
+        - http://localhost:5173
+        - http://localhost:3000
+        - https://app.maxamcapital.com
+        - https://*.maxamcapital.com
+      methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      headers:
+        - Authorization
+        - Content-Type
+        - X-Request-ID
+        - X-Correlation-ID
+        - Accept
+        - Origin
+      exposed_headers:
+        - X-Request-ID
+        - X-Correlation-ID
+        - X-RateLimit-Limit
+        - X-RateLimit-Remaining
+      credentials: true
+      max_age: 3600
+      preflight_continue: false
+
+  # Request ID (Correlation)
+  - name: correlation-id
+    config:
+      header_name: X-Request-ID
+      generator: uuid
+      echo_downstream: true
+
+  # Global Rate Limiting
+  - name: rate-limiting
+    config:
+      minute: 1000
+      hour: 10000
+      policy: redis
+      redis_host: redis
+      redis_port: 6379
+      redis_password: iq167_redis_password
+      redis_database: 5
+      fault_tolerant: true
+      hide_client_headers: false
+
+  # Request Size Limiting
+  - name: request-size-limiting
+    config:
+      allowed_payload_size: 10
+      size_unit: megabytes
+      require_content_length: false
+
+  # Response Transformer (Security Headers)
+  - name: response-transformer
+    config:
+      add:
+        headers:
+          - X-Content-Type-Options:nosniff
+          - X-Frame-Options:DENY
+          - X-XSS-Protection:1; mode=block
+          - Strict-Transport-Security:max-age=31536000; includeSubDomains
+          - Content-Security-Policy:default-src 'self'
+          - Referrer-Policy:strict-origin-when-cross-origin
+
+  # Prometheus Metrics
+  - name: prometheus
+    config:
+      per_consumer: false
+      status_code_metrics: true
+      latency_metrics: true
+      bandwidth_metrics: true
+      upstream_health_metrics: true
+
+  # Request Termination for Maintenance
+  # Uncomment when needed
+  # - name: request-termination
+  #   config:
+  #     status_code: 503
+  #     message: "Service temporarily unavailable for maintenance"
+
+# =============================================================================
+# PLUGINS - Service-Specific
+# =============================================================================
+
+  # JWT Authentication for protected routes
+  - name: jwt
+    service: user-service
+    config:
+      key_claim_name: kid
+      claims_to_verify:
+        - exp
+      run_on_preflight: false
+
+  - name: jwt
+    service: portfolio-service
+    config:
+      key_claim_name: kid
+      claims_to_verify:
+        - exp
+      run_on_preflight: false
+
+  - name: jwt
+    service: trading-service
+    config:
+      key_claim_name: kid
+      claims_to_verify:
+        - exp
+      run_on_preflight: false
+
+  - name: jwt
+    service: risk-service
+    config:
+      key_claim_name: kid
+      claims_to_verify:
+        - exp
+      run_on_preflight: false
+
+  - name: jwt
+    service: analytics-service
+    config:
+      key_claim_name: kid
+      claims_to_verify:
+        - exp
+      run_on_preflight: false
+
+  - name: jwt
+    service: agent-orchestrator
+    config:
+      key_claim_name: kid
+      claims_to_verify:
+        - exp
+      run_on_preflight: false
+
+  # Stricter rate limits for trading
+  - name: rate-limiting
+    service: trading-service
+    config:
+      minute: 300
+      hour: 5000
+      policy: redis
+      redis_host: redis
+      redis_port: 6379
+      redis_password: iq167_redis_password
+      redis_database: 5
+
+  # Higher limits for market data
+  - name: rate-limiting
+    service: market-data-service
+    config:
+      minute: 2000
+      hour: 50000
+      policy: redis
+      redis_host: redis
+      redis_port: 6379
+      redis_password: iq167_redis_password
+      redis_database: 5
+
+  # HTTP Logging for Trading (Audit)
+  - name: http-log
+    service: trading-service
+    config:
+      http_endpoint: http://notification-service:8008/internal/audit
+      method: POST
+      timeout: 10000
+      keepalive: 60000
+      flush_timeout: 2
+      retry_count: 3
+
+# =============================================================================
+# UPSTREAMS - Load Balancing & Health Checks
+# =============================================================================
+
+upstreams:
+  - name: auth-service-upstream
+    targets:
+      - target: auth-service:8001
+        weight: 100
+    healthchecks:
+      active:
+        healthy:
+          interval: 10
+          successes: 2
+        unhealthy:
+          interval: 10
+          http_failures: 3
+          tcp_failures: 3
+          timeouts: 3
+        type: http
+        http_path: /health
+        timeout: 5
+
+  - name: trading-service-upstream
+    targets:
+      - target: trading-service:8004
+        weight: 100
+    healthchecks:
+      active:
+        healthy:
+          interval: 5
+          successes: 2
+        unhealthy:
+          interval: 5
+          http_failures: 2
+          tcp_failures: 2
+          timeouts: 2
+        type: http
+        http_path: /health
+        timeout: 3
+
+  - name: market-data-service-upstream
+    targets:
+      - target: market-data-service:8005
+        weight: 100
+    healthchecks:
+      active:
+        healthy:
+          interval: 5
+          successes: 2
+        unhealthy:
+          interval: 5
+          http_failures: 2
+          tcp_failures: 2
+          timeouts: 2
+        type: http
+        http_path: /health
+        timeout: 3
+
+# =============================================================================
+# CONSUMERS - API Key Authentication
+# =============================================================================
+
+consumers:
+  - username: internal-service
+    keyauth_credentials:
+      - key: internal-service-key-change-me
+
+  - username: admin-user
+    keyauth_credentials:
+      - key: admin-api-key-change-me
+
+# =============================================================================
+# ROUTES - Additional Routes
+# =============================================================================
+
+routes:
+  # Health check endpoints (no auth)
+  - name: health-check
+    paths:
+      - /health
+      - /healthz
+    service: auth-service
+    strip_path: false
+
+  # API Documentation
+  - name: api-docs
+    paths:
+      - /api/docs
+      - /api/swagger
+    service: auth-service
+    strip_path: false
+
+  # Kill Switch (special authorization)
+  - name: kill-switch
+    paths:
+      - /api/v1/kill-switch
+    service: trading-service
+    strip_path: false

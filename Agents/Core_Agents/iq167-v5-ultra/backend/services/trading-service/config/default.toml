@@ -1,0 +1,98 @@
+# ==============================================================================
+# IQ-167 V5.0 ULTRA Trading Service - Default Configuration
+# ==============================================================================
+
+[server]
+port = 8003
+host = "0.0.0.0"
+workers = 4
+request_timeout = "30s"
+shutdown_timeout = "30s"
+
+[database]
+url = "postgresql://postgres:postgres@localhost:5432/iq167"
+max_connections = 25
+min_connections = 5
+connect_timeout = "10s"
+idle_timeout = "600s"
+max_lifetime = "3600s"
+
+[redis]
+url = "redis://localhost:6379"
+pool_size = 10
+cache_ttl = "300s"
+
+[kafka]
+brokers = "localhost:9092"
+group_id = "trading-service"
+order_topic = "trading.orders"
+fill_topic = "trading.fills"
+position_topic = "trading.positions"
+event_topic = "trading.events"
+
+[jwt]
+secret = "your-jwt-secret-must-be-at-least-32-characters-long"
+issuer = "maxam-capital"
+audience = "iq167-api"
+
+[venues.solana]
+enabled = true
+rpc_url = "https://api.mainnet-beta.solana.com"
+ws_url = "wss://api.mainnet-beta.solana.com"
+jupiter_api_url = "https://quote-api.jup.ag/v6"
+raydium_program_id = "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8"
+orca_program_id = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+default_slippage_bps = 50
+tx_timeout = "60s"
+max_retries = 3
+priority_fee_lamports = 100000
+
+[venues.binance]
+enabled = false
+api_url = "https://api.binance.com"
+ws_url = "wss://stream.binance.com:9443"
+testnet = false
+
+[venues.coinbase]
+enabled = false
+api_url = "https://api.coinbase.com"
+ws_url = "wss://ws-feed.exchange.coinbase.com"
+sandbox = false
+
+[venues.tradfi]
+enabled = false
+ibkr_enabled = false
+ibkr_gateway_host = "localhost"
+ibkr_gateway_port = 4001
+ibkr_client_id = 1
+
+[execution]
+max_order_value_usd = 1000000.0
+max_position_value_usd = 10000000.0
+max_slippage_bps = 100
+smart_routing_enabled = true
+retry_failed_orders = true
+max_order_retries = 3
+order_timeout = "120s"
+min_liquidity_usd = 10000.0
+max_market_impact_bps = 50
+
+[risk]
+max_daily_loss_pct = 5.0
+max_position_pct = 15.0
+max_asset_concentration_pct = 25.0
+max_leverage = 3.0
+var_limit_pct = 5.0
+default_stop_loss_pct = 5.0
+default_take_profit_pct = 10.0
+risk_check_interval_secs = 60
+
+[websocket]
+heartbeat_interval_secs = 30
+connection_timeout_secs = 60
+max_connections = 1000
+max_subscriptions_per_connection = 100
+
+[metrics]
+enabled = true
+port = 9103

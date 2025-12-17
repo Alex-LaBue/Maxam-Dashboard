@@ -1,0 +1,120 @@
+# =============================================================================
+# IQ-167 V5.0 ULTRA API Gateway Configuration
+# =============================================================================
+
+server:
+  host: "0.0.0.0"
+  port: 8080
+  read_timeout: "30s"
+  write_timeout: "30s"
+  shutdown_timeout: "10s"
+  debug: false
+
+auth:
+  jwt_secret: "${GATEWAY_JWT_SECRET}"
+  jwt_algorithm: "HS256"
+  jwt_expiration: "60m"
+  api_key_header: "X-API-Key"
+  enable_auth: true
+
+rate_limit:
+  enabled: true
+  requests_per_second: 100
+  burst_size: 200
+  by_ip: true
+  by_user: true
+  by_api_key: true
+  window_size: "1m"
+  cleanup_interval: "5m"
+
+services:
+  auth:
+    url: "http://localhost:8001"
+    timeout: "10s"
+    max_retries: 3
+    retry_delay: "100ms"
+    health_endpoint: "/health"
+  user:
+    url: "http://localhost:8002"
+    timeout: "10s"
+    max_retries: 3
+    retry_delay: "100ms"
+    health_endpoint: "/health"
+  trading:
+    url: "http://localhost:8003"
+    timeout: "30s"
+    max_retries: 3
+    retry_delay: "100ms"
+    health_endpoint: "/health"
+  market:
+    url: "http://localhost:8004"
+    timeout: "10s"
+    max_retries: 3
+    retry_delay: "100ms"
+    health_endpoint: "/health"
+  agent:
+    url: "http://localhost:8005"
+    timeout: "60s"
+    max_retries: 2
+    retry_delay: "200ms"
+    health_endpoint: "/health"
+  risk:
+    url: "http://localhost:8006"
+    timeout: "30s"
+    max_retries: 3
+    retry_delay: "100ms"
+    health_endpoint: "/health"
+  portfolio:
+    url: "http://localhost:8007"
+    timeout: "15s"
+    max_retries: 3
+    retry_delay: "100ms"
+    health_endpoint: "/health"
+
+redis:
+  url: "redis://localhost:6379/0"
+  password: ""
+  db: 0
+  pool_size: 10
+  min_idle_conns: 5
+  max_retries: 3
+
+metrics:
+  enabled: true
+  port: 9100
+  path: "/metrics"
+
+cors:
+  allow_origins:
+    - "*"
+  allow_methods:
+    - "GET"
+    - "POST"
+    - "PUT"
+    - "PATCH"
+    - "DELETE"
+    - "OPTIONS"
+  allow_headers:
+    - "Origin"
+    - "Content-Type"
+    - "Accept"
+    - "Authorization"
+    - "X-API-Key"
+    - "X-Request-ID"
+  expose_headers:
+    - "X-Request-ID"
+    - "X-RateLimit-Limit"
+    - "X-RateLimit-Remaining"
+  allow_credentials: true
+  max_age: "12h"
+
+circuit_breaker:
+  enabled: true
+  max_requests: 5
+  interval: "60s"
+  timeout: "30s"
+  failure_threshold: 5
+
+logging:
+  level: "info"
+  format: "json"

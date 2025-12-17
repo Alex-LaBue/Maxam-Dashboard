@@ -1,0 +1,36 @@
+# IQ-167 V5.0 ULTRA Backtesting Service Dependencies
+
+# Web Framework
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+pydantic==2.5.3
+pydantic-settings==2.1.0
+
+# Database
+sqlalchemy[asyncio]==2.0.25
+asyncpg==0.29.0
+alembic==1.13.1
+
+# Cache & Queue
+redis==5.0.1
+
+# HTTP Client
+aiohttp==3.9.1
+httpx==0.26.0
+
+# Data Processing
+pandas==2.1.4
+numpy==1.26.3
+scipy==1.12.0
+
+# Metrics
+prometheus-client==0.19.0
+
+# Utilities
+python-dotenv==1.0.0
+pytz==2024.1
+
+# Testing
+pytest==7.4.4
+pytest-asyncio==0.23.3
+pytest-cov==4.1.0
